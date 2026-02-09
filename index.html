@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Empilhador de Dinheiro Secreto</title>
+    
+    <!-- Tailwind CSS (Estilos) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Configuração do Tailwind para usar a fonte padrão do sistema -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                },
+            },
+        }
+    </script>
+
+    <!-- React e ReactDOM via CDN -->
+    <script type="importmap">
+    {
+        "imports": {
+            "react": "https://esm.sh/react@18.2.0",
+            "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+            "lucide-react": "https://esm.sh/lucide-react@0.263.1",
+            "clsx": "https://esm.sh/clsx@2.0.0",
+            "tailwind-merge": "https://esm.sh/tailwind-merge@1.14.0"
+        }
+    }
+    </script>
+    
+    <!-- Babel para entender JSX no navegador -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        /* Ajuste fino para mobile */
+        body { -webkit-tap-highlight-color: transparent; }
+    </style>
+</head>
+<body class="bg-slate-100 flex items-center justify-center min-h-screen p-4">
+
+    <div id="root" class="w-full max-w-md"></div>
+
+    <script type="text/babel" data-type="module">
+        import React, { useState, useEffect, useMemo } from 'react';
+        import { createRoot } from 'react-dom/client';
+        import { 
+          Trophy, Target, TrendingUp, Shield, Crown, Ghost, Lock, Unlock, 
+          Plus, History, Trash2, AlertTriangle, Wallet, ArrowRight, Save, 
+          CheckCircle2, X, Medal, Sparkles, Quote, Lightbulb, ArrowLeft, Home 
+        } from 'lucide-react';
+        import { clsx } from 'clsx';
+        import { twMerge } from 'tailwind-merge';
+
+        /**
+         * Utilitários de Estilo e Formatação
+         */
+        function cn(...inputs) {
+          return twMerge(clsx(inputs));
+        }
+
+        const formatCurrency = (value) => {
+          return new Intl.NumberFormat('pt-BR', {
+            style: 'currency',
+            currency: 'BRL',
+          }).format(value);
+        };
+
+        const LEVELS = [
+          { 
+            id: 1, 
+            threshold: 0, 
+            title: "Novato Consciente", 
+            desc: "O despertar financeiro começou.", 
+            icon: Wallet, 
+            color: "text-slate-500", 
+            bg: "bg-slate-100" 
+          },
+          { 
+            id: 2, 
+            threshold: 20, 
+            title: "O Invisível", 
+            desc: "Você tem reservas que ninguém vê. O perigo passa longe.", 
+            icon: Ghost, 
+            color: "text-blue-500", 
+            bg: "bg-blue-100" 
+          },
+          { 
+            id: 3, 
+            threshold: 50, 
+            title: "Escudo de Proteção", 
+            desc: "Metade do caminho. Você está blindado contra imprevistos.", 
+            icon: Shield, 
+            color: "text-emerald-500", 
+            bg: "bg-emerald-100" 
+          },
+          { 
+            id: 4, 
+            threshold: 75, 
+            title: "Guerreiro Intocável", 
+            desc: "Sua liberdade está quase construída. Nada te abala.", 
+            icon: Trophy, 
+            color: "text-purple-500", 
+            bg: "bg-purple-100" 
+          },
+          { 
+            id: 5, 
+            threshold: 100, 
+            title: "Soberano da Liberdade", 
+            desc: "Você venceu o jogo. O tesouro é seu.", 
+            icon: Crown, 
+            color: "text-amber-500", 
+            bg: "bg-amber-100" 
+          },
+        ];
+
+        const MOTIVATIONAL_QUOTES = [
+          "Cada centavo é um soldado na sua luta pela liberdade.",
+          "O futuro agradece o que você está fazendo agora.",
+          "Persistência é o segredo dos vencedores.",
+          "Você está construindo seu império, tijolo por tijolo.",
+          "Disciplina é escolher o que você quer agora vs o que você quer mais.",
+          "A liberdade financeira não é um sonho, é matemática e hábito.",
+          "Pequenos progressos diários somam grandes resultados.",
+          "Dinheiro guardado é semente de tranquilidade.",
+          "Sua versão do futuro está orgulhosa de você.",
+          "O hábito vale mais que a intensidade."
+        ];
+
+        function App() {
+          // --- STATE ---
+          const [isSetup, setIsSetup] = useState(false);
+          const [goal, setGoal] = useState(0);
+          const [currentAmount, setCurrentAmount] = useState(0);
+          const [history, setHistory] = useState([]);
+          const [inputValue, setInputValue] = useState('');
+          
+          // Navigation State
+          const [view, setView] = useState('home'); // 'home' | 'add'
+          
+          // Feedback Visual States
+          const [showConfetti, setShowConfetti] = useState(false);
+          const [showSaveFeedback, setShowSaveFeedback] = useState(false);
+          const [showResetModal, setShowResetModal] = useState(false);
+          const [toastMessage, setToastMessage] = useState(null); // { title, message, type }
+          
+          // State para input de configuração inicial
+          const [setupGoalInput, setSetupGoalInput] = useState('');
+
+          // --- PERSISTÊNCIA (AUTO-SAVE) ---
+          useEffect(() => {
+            const savedData = localStorage.getItem('miniApp_treasureMap_v1');
+            if (savedData) {
+              const parsed = JSON.parse(savedData);
+              setGoal(parsed.goal || 0);
+              setCurrentAmount(parsed.currentAmount || 0);
+              setHistory(parsed.history || []);
+              setIsSetup(parsed.isSetup || false);
+            }
+          }, []);
+
+          useEffect(() => {
+            localStorage.setItem('miniApp_treasureMap_v1', JSON.stringify({
+              goal,
+              currentAmount,
+              history,
+              isSetup
+            }));
+          }, [goal, currentAmount, history, isSetup]);
+
+          // --- LÓGICA ---
+          const percentage = useMemo(() => {
+            if (goal === 0) return 0;
+            return Math.min(100, Math.max(0, (currentAmount / goal) * 100));
+          }, [currentAmount, goal]);
+
+          const currentLevel = useMemo(() => {
+            return [...LEVELS].reverse().find(l => percentage >= l.threshold) || LEVELS[0];
+          }, [percentage]);
+
+          const nextLevel = useMemo(() => {
+            return LEVELS.find(l => l.threshold > percentage);
+          }, [percentage]);
+
+          // Limpa toast automaticamente
+          useEffect(() => {
+            if (toastMessage) {
+              const timer = setTimeout(() => setToastMessage(null), 5000);
+              return () => clearTimeout(timer);
+            }
+          }, [toastMessage]);
+
+          const handleSetup = (e) => {
+            e.preventDefault();
+            const val = parseFloat(setupGoalInput.replace(/\./g, '').replace(',', '.'));
+            if (val > 0) {
+              setGoal(val);
+              setIsSetup(true);
+            }
+          };
+
+          const handleAddMoney = (e) => {
+            e.preventDefault();
+            const val = parseFloat(inputValue.replace(/\./g, '').replace(',', '.'));
+            
+            if (!isNaN(val) && val > 0) {
+              const newAmount = currentAmount + val;
+              
+              // Lógica de Conquista de 1k
+              const prevThousands = Math.floor(currentAmount / 1000);
+              const newThousands = Math.floor(newAmount / 1000);
+              const unlockedThousand = newThousands > prevThousands;
+
+              setCurrentAmount(newAmount);
+              
+              const newHistoryItem = {
+                id: Date.now(),
+                amount: val,
+                date: new Date().toLocaleDateString('pt-BR'),
+                prevTotal: currentAmount,
+                milestone: unlockedThousand // Flag se desbloqueou um marco de 1k
+              };
+              
+              setHistory([newHistoryItem, ...history]);
+              setInputValue('');
+              
+              // Feedback visual
+              setShowConfetti(true);
+              setTimeout(() => setShowConfetti(false), 2000);
+
+              // Selecionar mensagem motivacional
+              const randomQuote = MOTIVATIONAL_QUOTES[Math.floor(Math.random() * MOTIVATIONAL_QUOTES.length)];
+              
+              if (unlockedThousand) {
+                setToastMessage({
+                  type: 'milestone',
+                  title: 'Marco de R$ 1.000 Desbloqueado!',
+                  message: randomQuote
+                });
+              } else {
+                setToastMessage({
+                  type: 'motivation',
+                  title: 'Aporte Confirmado',
+                  message: randomQuote
+                });
+              }
+              
+              // Feedback automático de salvamento
+              handleManualSave(); 
+            }
+          };
+
+          const handleManualSave = () => {
+            localStorage.setItem('miniApp_treasureMap_v1', JSON.stringify({
+              goal,
+              currentAmount,
+              history,
+              isSetup
+            }));
+            
+            setShowSaveFeedback(true);
+            setTimeout(() => setShowSaveFeedback(false), 2000);
+          };
+
+          const confirmReset = () => {
+            setGoal(0);
+            setCurrentAmount(0);
+            setHistory([]);
+            setIsSetup(false);
+            setShowResetModal(false);
+            setSetupGoalInput('');
+            setToastMessage(null);
+            localStorage.removeItem('miniApp_treasureMap_v1');
+            setView('home');
+          };
+
+          // --- RENDER: ONBOARDING ---
+          if (!isSetup) {
+            return (
+              <div className="w-full max-w-md mx-auto p-6 bg-white rounded-2xl shadow-xl border border-slate-100 font-sans">
+                <div className="text-center mb-8">
+                  <div className="w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <Target className="w-8 h-8 text-emerald-600" />
+                  </div>
+                  <h1 className="text-2xl font-bold text-slate-800">Defina seu Tesouro</h1>
+                  <p className="text-slate-500 mt-2">Para onde você está indo? Defina sua meta financeira para começar a jornada.</p>
+                </div>
+
+                <form onSubmit={handleSetup} className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-1">Qual é a sua meta? (R$)</label>
+                    <input
+                      type="number"
+                      placeholder="Ex: 10000"
+                      className="w-full p-4 text-lg border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition-all"
+                      value={setupGoalInput}
+                      onChange={(e) => setSetupGoalInput(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <button 
+                    type="submit"
+                    className="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold py-4 rounded-xl shadow-lg shadow-slate-200 transition-all active:scale-95 flex items-center justify-center gap-2"
+                  >
+                    Começar Jornada <ArrowRight size={20} />
+                  </button>
+                </form>
+              </div>
+            );
+          }
+
+          // --- RENDER: APP PRINCIPAL ---
+          return (
+            <div className="w-full mx-auto bg-slate-50 min-h-[600px] h-auto rounded-3xl overflow-hidden font-sans border border-slate-200 shadow-2xl relative flex flex-col">
+              
+              {/* TOAST NOTIFICATION */}
+              {toastMessage && (
+                <div className="absolute top-4 left-4 right-4 z-50 animate-in slide-in-from-top duration-300">
+                  <div className={cn(
+                    "p-4 rounded-xl shadow-xl border flex gap-3",
+                    toastMessage.type === 'milestone' 
+                      ? "bg-amber-50 border-amber-200 text-amber-900" 
+                      : "bg-slate-800 border-slate-700 text-white"
+                  )}>
+                    <div className={cn(
+                      "p-2 rounded-full shrink-0 h-fit",
+                      toastMessage.type === 'milestone' ? "bg-amber-200" : "bg-slate-700"
+                    )}>
+                      {toastMessage.type === 'milestone' ? <Medal size={20} className="text-amber-700" /> : <Quote size={20} className="text-emerald-400" />}
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-sm mb-1">{toastMessage.title}</h4>
+                      <p className="text-xs opacity-90 leading-relaxed">{toastMessage.message}</p>
+                    </div>
+                    <button 
+                      onClick={() => setToastMessage(null)}
+                      className="ml-auto shrink-0 self-start opacity-50 hover:opacity-100"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* MODAL DE RESET */}
+              {showResetModal && (
+                <div className="absolute inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+                  <div className="bg-white p-6 rounded-2xl shadow-2xl w-full max-w-sm animate-in fade-in zoom-in duration-200">
+                    <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center mb-4 mx-auto">
+                      <AlertTriangle className="text-red-500" size={24} />
+                    </div>
+                    <h3 className="text-lg font-bold text-slate-900 text-center mb-2">Apagar todo o progresso?</h3>
+                    <p className="text-slate-500 text-center text-sm mb-6">
+                      Isso removerá todo o histórico e a meta definida.
+                    </p>
+                    <div className="flex gap-3">
+                      <button onClick={() => setShowResetModal(false)} className="flex-1 py-3 px-4 rounded-xl border border-slate-200 font-semibold text-slate-600 hover:bg-slate-50 transition-colors">Cancelar</button>
+                      <button onClick={confirmReset} className="flex-1 py-3 px-4 rounded-xl bg-red-500 text-white font-semibold hover:bg-red-600 shadow-lg shadow-red-200 transition-colors">Sim, apagar</button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* HEADER / HERO SECTION (Always Visible) */}
+              <div className="bg-white p-6 pb-8 rounded-b-3xl shadow-sm z-10 relative">
+                <div className="flex justify-between items-start mb-6">
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-400 tracking-wider uppercase">Empilhador de Dinheiro Secreto</h2>
+                    <div className="flex items-baseline gap-1 mt-1">
+                      <span className="text-3xl font-extrabold text-slate-900">
+                        {formatCurrency(currentAmount)}
+                      </span>
+                      <span className="text-sm text-slate-500">
+                         / {formatCurrency(goal)}
+                      </span>
+                    </div>
+                  </div>
+                  <button onClick={() => setShowResetModal(true)} className="p-2 text-slate-300 hover:text-red-400 transition-colors hover:bg-slate-50 rounded-lg">
+                    <Trash2 size={18} />
+                  </button>
+                </div>
+
+                {/* PROGRESS BAR */}
+                <div className="relative pt-2">
+                  <div className="flex justify-between text-xs font-semibold text-slate-500 mb-2">
+                    <span>Progresso</span>
+                    <span>{percentage.toFixed(1)}%</span>
+                  </div>
+                  <div className="h-4 bg-slate-100 rounded-full overflow-hidden border border-slate-100">
+                    <div 
+                      className={cn(
+                        "h-full rounded-full transition-all duration-1000 ease-out relative",
+                        percentage >= 100 ? "bg-amber-400" : "bg-emerald-500"
+                      )}
+                      style={{ width: `${percentage}%` }}
+                    >
+                      <div className="absolute top-0 right-0 bottom-0 w-full bg-gradient-to-l from-white/20 to-transparent"></div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* CURRENT LEVEL CARD */}
+                <div className={cn(
+                  "mt-6 p-4 rounded-xl border flex items-center gap-4 transition-all duration-500",
+                  currentLevel.bg,
+                  showConfetti ? "scale-105 ring-2 ring-emerald-400 ring-offset-2" : ""
+                )}>
+                  <div className={cn("p-3 rounded-full bg-white shadow-sm", currentLevel.color)}>
+                    <currentLevel.icon size={24} />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wide opacity-70 mb-0.5">Nível Atual</p>
+                    <h3 className="font-bold text-slate-900 text-lg leading-tight">{currentLevel.title}</h3>
+                  </div>
+                </div>
+              </div>
+
+              {/* BODY CONTENT - SWITCH BASED ON VIEW */}
+              <div className="p-6 space-y-6 flex-1 overflow-y-auto">
+                
+                {view === 'home' ? (
+                  <>
+                    {/* --- HOME VIEW --- */}
+                    
+                    {/* NEXT MILESTONE */}
+                    {nextLevel && (
+                      <div className="relative mb-2">
+                        <div className="absolute left-6 top-0 bottom-0 w-0.5 bg-slate-200"></div>
+                        <div className="relative pl-12 py-2">
+                          <div className="absolute left-3 top-1/2 -translate-y-1/2 w-6 h-6 bg-slate-100 border-2 border-slate-300 rounded-full flex items-center justify-center text-slate-400 z-10">
+                            <Lock size={12} />
+                          </div>
+                          <h4 className="text-sm font-semibold text-slate-600">Próxima Conquista: <span className="text-slate-900">{nextLevel.title}</span></h4>
+                          <p className="text-xs text-slate-400 mt-1">Faltam {formatCurrency(goal * (nextLevel.threshold/100) - currentAmount)} para desbloquear.</p>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* ACTION BUTTON: NOVO APORTE */}
+                    <button 
+                      onClick={() => setView('add')}
+                      className="w-full bg-slate-900 text-white py-4 rounded-xl shadow-lg shadow-slate-200 hover:bg-slate-800 active:scale-95 transition-all flex items-center justify-center gap-2 font-bold text-lg"
+                    >
+                      <Plus size={24} className="text-emerald-400" />
+                      Novo Aporte
+                    </button>
+
+                    {/* BENEFIT CARD */}
+                    <div className="bg-indigo-900 p-5 rounded-2xl shadow-lg relative overflow-hidden group">
+                      <div className="absolute top-0 right-0 opacity-10 transform translate-x-1/4 -translate-y-1/4">
+                        <Shield size={120} />
+                      </div>
+                      <div className="relative z-10">
+                        <div className="flex items-center gap-2 mb-3 text-indigo-200">
+                          <Lightbulb size={16} className="text-yellow-400" />
+                          <span className="text-xs font-bold uppercase tracking-wider">A Cura para o "Trabalho Muito"</span>
+                        </div>
+                        <p className="text-sm text-indigo-50 leading-relaxed">
+                          O Empilhador hackeia seu cérebro para tornar o ato de <span className="text-white font-bold">guardar</span> mais viciante que o de <span className="text-white font-bold">gastar</span>. Desbloqueie a blindagem invisível que garante seu destino.
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* HISTORY LIST */}
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-800 mb-3 flex items-center gap-2">
+                        <History size={16} className="text-slate-400" />
+                        Últimos Tijolos
+                      </h3>
+                      <div className="space-y-3">
+                        {history.length === 0 ? (
+                          <div className="text-center py-8 text-slate-400 bg-white rounded-xl border border-dashed border-slate-200">
+                            <p className="text-sm">Nenhum aporte ainda.</p>
+                          </div>
+                        ) : (
+                          history.slice(0, 5).map((item) => (
+                            <div key={item.id} className={cn(
+                              "bg-white p-3 rounded-xl border flex justify-between items-center shadow-sm transition-all",
+                              item.milestone ? "border-amber-200 bg-amber-50/50" : "border-slate-100"
+                            )}>
+                              <div className="flex items-center gap-3">
+                                <div className={cn(
+                                  "w-8 h-8 rounded-full flex items-center justify-center",
+                                  item.milestone ? "bg-amber-100 text-amber-600" : "bg-emerald-50 text-emerald-600"
+                                )}>
+                                  {item.milestone ? <Medal size={16} /> : <TrendingUp size={14} />}
+                                </div>
+                                <div>
+                                  <p className="text-sm font-bold text-slate-900 flex items-center gap-1">
+                                    Aporte 
+                                    {item.milestone && <span className="text-[10px] bg-amber-200 text-amber-800 px-1.5 py-0.5 rounded-full font-extrabold uppercase tracking-wide">Marco!</span>}
+                                  </p>
+                                  <p className="text-xs text-slate-500">{item.date}</p>
+                                </div>
+                              </div>
+                              <span className={cn(
+                                "font-bold text-sm",
+                                item.milestone ? "text-amber-600" : "text-emerald-600"
+                              )}>
+                                +{formatCurrency(item.amount)}
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {/* --- ADD (INPUT) VIEW --- */}
+                    
+                    {/* HEADER DA SEÇÃO */}
+                    <div className="flex items-center gap-2 mb-2">
+                      <button 
+                        onClick={() => setView('home')}
+                        className="p-2 -ml-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors flex items-center gap-1 text-sm font-semibold"
+                      >
+                        <ArrowLeft size={18} />
+                        Voltar
+                      </button>
+                    </div>
+
+                    <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 relative overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-300">
+                      <label className="block text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
+                        <Plus size={16} className="text-emerald-500" />
+                        Registrar Novo Aporte
+                      </label>
+                      
+                      <form onSubmit={handleAddMoney} className="flex flex-col gap-3 mb-4">
+                        <input
+                          type="number"
+                          value={inputValue}
+                          onChange={(e) => setInputValue(e.target.value)}
+                          placeholder="Valor (ex: 150)"
+                          className="w-full px-4 py-4 text-xl bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:bg-white outline-none transition-all font-medium text-slate-900"
+                          step="0.01"
+                          autoFocus
+                        />
+                        <button 
+                          type="submit"
+                          disabled={!inputValue}
+                          className="w-full bg-emerald-500 text-white py-4 rounded-xl hover:bg-emerald-600 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-emerald-200 font-bold flex items-center justify-center gap-2"
+                        >
+                          Confirmar Aporte <CheckCircle2 size={20} />
+                        </button>
+                      </form>
+
+                      {/* BOTÃO SALVAR EXPLÍCITO */}
+                      <div className="pt-3 border-t border-slate-50 flex items-center justify-between">
+                        <span className="text-xs text-slate-400">Progresso salvo automaticamente</span>
+                        <button 
+                          onClick={handleManualSave}
+                          className={cn(
+                            "flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-lg transition-all",
+                            showSaveFeedback 
+                              ? "bg-emerald-100 text-emerald-700" 
+                              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                          )}
+                        >
+                          {showSaveFeedback ? (
+                            <>
+                              <CheckCircle2 size={14} />
+                              Salvo!
+                            </>
+                          ) : (
+                            <>
+                              <Save size={14} />
+                              Salvar
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* DICA DE CONTEXTO */}
+                    <div className="bg-slate-100/50 p-4 rounded-xl border border-dashed border-slate-200 text-center">
+                      <p className="text-xs text-slate-500 italic">
+                        "{MOTIVATIONAL_QUOTES[Math.floor(Math.random() * MOTIVATIONAL_QUOTES.length)]}"
+                      </p>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        }
+
+        // Montar o App
+        const root = createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
